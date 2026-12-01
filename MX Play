@@ -1,0 +1,358 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MX Pro — Video Player</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    :root {
+      --mx-blue: #0088ff;
+      --mx-blue-glow: rgba(0, 136, 255, 0.35);
+      --mx-bg: #0b0f17;
+      --mx-surface: #131a26;
+      --mx-surface-2: #1b2434;
+      --mx-border: rgba(255, 255, 255, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--mx-bg);
+      color: #f1f5f9;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+
+    /* Custom range sliders */
+    input[type="range"].mx-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].mx-slider::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+    }
+    input[type="range"].mx-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 14px;
+      width: 14px;
+      border-radius: 50%;
+      background: #0088ff;
+      border: 2px solid #ffffff;
+      margin-top: -5px;
+      box-shadow: 0 0 8px rgba(0, 136, 255, 0.7);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"].mx-slider:hover::-webkit-slider-thumb {
+      transform: scale(1.2);
+    }
+
+    /* Player viewport transitions */
+    #player-overlay {
+      transition: opacity 0.25s ease;
+    }
+    #player-overlay.hud-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .video-stage-inner {
+      transition: transform 0.2s ease, width 0.2s ease, height 0.2s ease;
+    }
+
+    /* Double-tap ripple animation */
+    @keyframes mxRipple {
+      0% { transform: scale(0.6); opacity: 0.9; }
+      100% { transform: scale(1.35); opacity: 0; }
+    }
+    .ripple-animate {
+      animation: mxRipple 0.55s ease-out forwards;
+    }
+
+    /* Equalizer vertical slider wrapper */
+    .eq-bar-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    input[type="range"].eq-slider {
+      writing-mode: vertical-lr;
+      direction: rtl;
+      width: 24px;
+      height: 110px;
+      accent-color: #0088ff;
+      cursor: pointer;
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 38, 0.92);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .folder-card:hover {
+      border-color: rgba(0, 136, 255, 0.45);
+      background: #172133;
+    }
+
+    .no-select {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-[#0b0f17] text-slate-100 antialiased">
+
+  <!-- Hidden file inputs -->
+  <input id="file-video-input" type="file" accept="video/*,.mkv,.mp4,.webm,.mov,.avi" multiple class="hidden" />
+  <input id="file-sub-input" type="file" accept=".srt,.vtt,text/vtt" class="hidden" />
+
+  <!-- ==================== LIBRARY / HOME VIEW ==================== -->
+  <div id="library-view" class="min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-[#0e1420]/95 backdrop-blur-md border-b border-white/10">
+      <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-2.5 shrink-0">
+          <div class="w-9 h-9 rounded-full bg-gradient-to-br from-[#00a2ff] to-[#0055dd] flex items-center justify-center shadow-lg shadow-blue-500/30">
+            <svg class="w-5 h-5 text-white translate-x-0.5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+          </div>
+          <div class="leading-tight">
+            <div class="font-extrabold text-base tracking-tight text-white flex items-center gap-1.5">
+              MX <span class="text-[#0095ff]">Pro</span>
+            </div>
+            <div class="text-[11px] text-slate-400 font-medium">HD Video Player</div>
+          </div>
+        </div>
+
+        <!-- Search Input (Desktop & Expandable) -->
+        <div class="flex-1 max-w-md hidden sm:block">
+          <div class="relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input id="search-input" type="text" placeholder="Search videos or folders..." class="w-full bg-[#161f30] border border-white/10 rounded-full pl-9 pr-4 py-1.5 text-sm text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#0088ff] transition" />
+          </div>
+        </div>
+
+        <!-- Header Actions -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button id="btn-mobile-search" type="button" title="Search" class="sm:hidden p-2 rounded-full hover:bg-white/10 text-slate-300">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </button>
+          <button id="btn-open-stream" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#161f30] hover:bg-[#1e2a40] border border-white/10 text-xs sm:text-sm font-medium text-slate-200 transition">
+            <svg class="w-4 h-4 text-[#0095ff]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.2 0 14.1M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><circle cx="12" cy="12" r="2"/></svg>
+            <span class="hidden sm:inline">Stream</span>
+          </button>
+          <button id="btn-add-local" type="button" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0088ff] hover:bg-[#0073db] text-xs sm:text-sm font-semibold text-white shadow-md shadow-blue-600/30 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Add Videos</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Search Bar -->
+      <div id="mobile-search-bar" class="hidden sm:hidden px-4 pb-3">
+        <input id="mobile-search-input" type="text" placeholder="Search videos or folders..." class="w-full bg-[#161f30] border border-white/10 rounded-full px-4 py-2 text-sm text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#0088ff]" />
+      </div>
+
+      <!-- Filter Tabs & Controls -->
+      <div class="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2 border-t border-white/5 overflow-x-auto">
+        <div class="flex items-center gap-1.5 shrink-0" id="folder-tabs">
+          <button type="button" data-folder="all" class="folder-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#0088ff] text-white transition">All Videos</button>
+          <button type="button" data-folder="Local Device" class="folder-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#161f30] text-slate-300 hover:bg-[#1e2a40] transition">Local Device</button>
+          <button type="button" data-folder="Demo Reels" class="folder-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#161f30] text-slate-300 hover:bg-[#1e2a40] transition">Demo Reels</button>
+          <button type="button" data-folder="Network Streams" class="folder-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#161f30] text-slate-300 hover:bg-[#1e2a40] transition">Streams</button>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <select id="sort-select" aria-label="Sort videos" class="bg-[#161f30] border border-white/10 rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-[#0088ff]">
+            <option value="recent">Recent</option>
+            <option value="name">Name (A–Z)</option>
+            <option value="duration">Duration</option>
+          </select>
+          <button id="btn-toggle-layout" type="button" title="Toggle Grid / List View" class="p-1.5 rounded-lg bg-[#161f30] hover:bg-[#1e2a40] border border-white/10 text-slate-300 transition">
+            <svg id="icon-layout" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Library Content -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5 pb-24">
+      <!-- Quick Dropzone Banner -->
+      <div id="dropzone-banner" class="mb-5 rounded-2xl border border-dashed border-blue-500/35 bg-gradient-to-r from-[#0e1a2e] via-[#122038] to-[#0e1726] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-400/25 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5 text-[#0095ff]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <div>
+            <div class="text-sm font-semibold text-white">Play videos from your phone or computer</div>
+            <div class="text-xs text-slate-400">Supports MP4, WebM, MKV, MOV + .SRT/.VTT subtitles. Drag & drop here or tap Add Videos.</div>
+          </div>
+        </div>
+        <button id="btn-banner-pick" type="button" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold text-white shrink-0 transition">
+          Browse Files
+        </button>
+      </div>
+
+      <!-- Resume Last Played Bar (shown dynamically) -->
+      <div id="resume-bar" class="hidden mb-5 rounded-2xl bg-[#131d2e] border border-blue-500/30 p-3.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-full bg-[#0088ff] flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4 text-white translate-x-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[11px] uppercase tracking-wider text-blue-400 font-semibold">Continue Watching</div>
+            <div id="resume-title" class="text-sm font-semibold text-white truncate"></div>
+          </div>
+        </div>
+        <button id="btn-resume-play" type="button" class="px-4 py-1.5 rounded-full bg-[#0088ff] hover:bg-[#0073db] text-xs font-semibold text-white shrink-0 transition">
+          Resume
+        </button>
+      </div>
+
+      <!-- Video Count & Status -->
+      <div class="flex items-center justify-between mb-3">
+        <h2 id="section-heading" class="text-sm font-semibold text-slate-300 uppercase tracking-wider">All Videos</h2>
+        <span id="video-count-badge" class="text-xs text-slate-400">3 videos</span>
+      </div>
+
+      <!-- Video List / Grid Container -->
+      <div id="video-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="hidden py-16 text-center">
+        <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-[#161f30] flex items-center justify-center text-slate-500">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3V9z"/>
+          </svg>
+        </div>
+        <p class="text-sm font-medium text-slate-300">No videos match your filter</p>
+        <p class="text-xs text-slate-500 mt-1">Add local video files or paste a network stream URL to start playing.</p>
+      </div>
+    </main>
+
+    <!-- Floating Quick-Play FAB (MX Player signature) -->
+    <button id="fab-quick-play" type="button" title="Resume or Play First Video" class="fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full bg-gradient-to-br from-[#00a2ff] to-[#0066ee] hover:scale-105 active:scale-95 text-white shadow-xl shadow-blue-600/40 flex items-center justify-center transition">
+      <svg class="w-7 h-7 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+    </button>
+  </div>
+
+  <!-- ==================== FULLSCREEN PLAYER VIEW ==================== -->
+  <div id="player-view" class="hidden fixed inset-0 z-50 bg-black flex flex-col items-center justify-center overflow-hidden no-select">
+
+    <!-- Video Stage (scales & crops according to aspect ratio & zoom) -->
+    <div id="video-stage" class="relative w-full h-full flex items-center justify-center overflow-hidden bg-black">
+      <div id="video-stage-inner" class="video-stage-inner relative w-full h-full flex items-center justify-center">
+        <!-- Real HTML5 Video for Local & Network Streams -->
+        <video id="main-video" class="w-full h-full object-contain hidden" playsinline crossorigin="anonymous"></video>
+        <!-- Procedural Canvas Video for Built-in Playable Demo Reels -->
+        <canvas id="demo-canvas" width="1280" height="720" class="w-full h-full object-contain hidden"></canvas>
+      </div>
+
+      <!-- Brightness Dimming Layer -->
+      <div id="brightness-layer" class="pointer-events-none absolute inset-0 bg-black opacity-0 transition-opacity duration-75"></div>
+
+      <!-- Subtitle Overlay -->
+      <div id="subtitle-container" class="pointer-events-none absolute left-4 right-4 bottom-20 sm:bottom-24 flex justify-center z-20 transition-all">
+        <div id="subtitle-text" class="hidden max-w-3xl text-center px-3.5 py-1.5 rounded-lg bg-black/70 text-white font-medium leading-snug shadow-lg"></div>
+      </div>
+
+      <!-- Gesture Touch Capture Layer -->
+      <div id="gesture-layer" class="absolute inset-0 z-10 cursor-pointer touch-none"></div>
+
+      <!-- Double-Tap Left Feedback -->
+      <div id="dt-left" class="pointer-events-none hidden absolute left-6 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center justify-center w-24 h-24 rounded-full bg-black/55 backdrop-blur-sm text-white">
+        <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24"><path d="M11 18V6l-8.5 6 8.5 6zm.5-6 8.5 6V6l-8.5 6z"/></svg>
+        <span class="text-xs font-bold mt-0.5">-10s</span>
+      </div>
+
+      <!-- Double-Tap Right Feedback -->
+      <div id="dt-right" class="pointer-events-none hidden absolute right-6 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center justify-center w-24 h-24 rounded-full bg-black/55 backdrop-blur-sm text-white">
+        <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg>
+        <span class="text-xs font-bold mt-0.5">+10s</span>
+      </div>
+
+      <!-- Center Gesture HUD (Brightness / Volume / Seek / Aspect Ratio) -->
+      <div id="gesture-hud" class="pointer-events-none hidden absolute inset-0 z-30 flex items-center justify-center">
+        <div class="glass-panel rounded-2xl px-6 py-4 flex flex-col items-center gap-2 min-w-[150px] shadow-2xl">
+          <div id="gesture-hud-icon" class="text-[#0095ff]"></div>
+          <div id="gesture-hud-value" class="text-lg font-bold text-white tracking-tight">100%</div>
+          <div id="gesture-hud-bar-wrap" class="w-32 h-1.5 bg-white/20 rounded-full overflow-hidden">
+            <div id="gesture-hud-bar" class="h-full bg-[#0088ff] rounded-full transition-all duration-75" style="width: 100%"></div>
+          </div>
+          <div id="gesture-hud-sub" class="text-[11px] text-slate-300 hidden"></div>
+        </div>
+      </div>
+
+      <!-- Screen Lock Floating Unlock Button (Visible only when locked) -->
+      <button id="btn-unlock-screen" type="button" class="hidden absolute left-5 top-5 z-40 px-4 py-2.5 rounded-full glass-panel text-white flex items-center gap-2 shadow-xl hover:bg-white/20 transition">
+        <svg class="w-5 h-5 text-[#0095ff]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        <span class="text-xs font-semibold">Tap to Unlock</span>
+      </button>
+
+      <!-- ==================== PLAYER HUD OVERLAY ==================== -->
+      <div id="player-overlay" class="absolute inset-0 z-20 flex flex-col justify-between pointer-events-none">
+        <!-- Top Bar -->
+        <div class="pointer-events-auto bg-gradient-to-b from-black/85 via-black/45 to-transparent px-3 sm:px-5 pt-3 pb-8 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <button id="btn-back-library" type="button" title="Back to Library" class="p-2 rounded-full hover:bg-white/15 text-white shrink-0 transition">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            </button>
+            <div class="min-w-0">
+              <div id="player-title" class="text-sm sm:text-base font-semibold text-white truncate">Video Title</div>
+              <div class="flex items-center gap-2 text-[11px] text-slate-300">
+                <span id="player-meta-badge">HD • 60fps</span>
+                <span id="sleep-timer-badge" class="hidden px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300 font-semibold"></span>
+                <span id="ab-badge" class="hidden px-1.5 py-0.5 rounded bg-blue-500/30 text-blue-200 font-semibold"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Top Right Controls (MX Signature Pills) -->
+          <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button id="btn-decoder" type="button" title="Toggle Hardware / Software Decoder" class="px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 text-[11px] font-bold tracking-wide text-white transition">
+              HW+
+            </button>
+            <button id="btn-speed-pill" type="button" title="Playback Speed" class="px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 text-[11px] font-bold text-white transition">
+              1.0x
+            </button>
+            <button id="btn-equalizer" type="button" title="Audio Equalizer & Boost" class="p-2 rounded-full hover:bg-white/15 text-white transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+                <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+                <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+                <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+              </svg>
+            </button>
+            <button id="btn-subtitles" type="button" title="Subtitles (CC)" class="
